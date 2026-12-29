@@ -1,6 +1,7 @@
 import { cpSync } from "node:fs";
 import { access, symlink } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 
 import { describe, expect } from "vitest";
 
@@ -170,6 +171,49 @@ describe("runtime admission dispatch", () => {
       const result = await processes.run(
         process.execPath,
         [workspace.path("scripts/rea.mjs"), "--version"],
+        { cwd: workspace.root },
+      );
+      expect(result.exitCode).toBe(1);
+      expect(result.stdout).toBe("");
+      expect(result.stderr).toBe(
+        `${unsupportedRuntimeMessage(range, process.versions.node)}\n`,
+      );
+      await expect(access(marker)).rejects.toMatchObject({ code: "ENOENT" });
+    },
+  );
+
+  workspaceCliTest(
+    "refuses an unsupported runtime when JSON module imports fail",
+    async ({ processes, workspace }) => {
+      const marker = workspace.path("compiled-runtime-loaded");
+      const loaded = `import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(marker)}, "loaded");\n`;
+      const range = ">=999.0.0";
+      await installCliRuntime(workspace, loaded, loaded);
+      await workspace.write(
+        "package.json",
+        JSON.stringify({
+          type: "module",
+          version: "1.0.0",
+          engines: { node: range },
+        }),
+      );
+      await workspace.write(
+        "reject-json-import.mjs",
+        'export async function load(url, context, nextLoad) {\n  if (url.endsWith("/package.json")) throw Object.assign(new Error(`Module "${url}" needs an import attribute of type "json"`), { code: "ERR_IMPORT_ASSERTION_TYPE_MISSING" });\n  return nextLoad(url, context);\n}\n',
+      );
+      await workspace.write(
+        "register-reject-json-import.mjs",
+        'import { register } from "node:module";\nregister("./reject-json-import.mjs", import.meta.url);\n',
+      );
+      const result = await processes.run(
+        process.execPath,
+        [
+          "--no-warnings",
+          "--import",
+          pathToFileURL(workspace.path("register-reject-json-import.mjs")).href,
+          workspace.path("scripts/rea.mjs"),
+          "--version",
+        ],
         { cwd: workspace.root },
       );
       expect(result.exitCode).toBe(1);

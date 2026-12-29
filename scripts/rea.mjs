@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -11,9 +12,10 @@ import { prepareCliProcessEnvironment } from "./lib/cli-process-environment.mjs"
 import { unsupportedRuntimeMessage } from "./lib/runtime-admission.mjs";
 
 const args = process.argv.slice(2);
-const { default: packageJson } = await import("../package.json", {
-  with: { type: "json" },
-});
+const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const packageJson = JSON.parse(
+  readFileSync(resolve(packageRoot, "package.json"), "utf8"),
+);
 const unsupportedRuntime = unsupportedRuntimeMessage(
   packageJson.engines?.node,
   process.versions.node,
@@ -27,7 +29,6 @@ prepareCliProcessEnvironment(
   process.platform,
   packageJson.version,
 );
-const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const builtinArgumentRuntime = "dist/cli-runtime/cliBuiltinArguments.js";
 const builtinArguments = (await compiledRuntimeExists(packageRoot, [
   builtinArgumentRuntime,

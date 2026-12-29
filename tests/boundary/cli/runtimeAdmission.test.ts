@@ -2,7 +2,26 @@ import { readFile } from "node:fs/promises";
 
 import { describe, expect, it } from "vitest";
 
-import { satisfiesNodeRange } from "../../../scripts/lib/runtime-admission.mjs";
+import {
+  satisfiesNodeRange,
+  unsupportedRuntimeMessage,
+} from "../../../scripts/lib/runtime-admission.mjs";
+
+describe("unsupportedRuntimeMessage", () => {
+  it("names the supported releases, running version, and download location", () => {
+    expect(
+      unsupportedRuntimeMessage("^22.23.4 || ^24.22.1 || >=26.12.1", "18.19.1"),
+    ).toBe(
+      "REA requires Node.js 22.x (>=22.23.4), 24.x (>=24.22.1), 26.12.1+; this process runs Node.js 18.19.1. Install a supported release from https://nodejs.org/en/download, then retry.",
+    );
+  });
+
+  it("admits a supported release without a refusal", () => {
+    expect(
+      unsupportedRuntimeMessage("^22.23.4 || ^24.22.1 || >=26.12.1", "22.23.4"),
+    ).toBeUndefined();
+  });
+});
 
 describe("satisfiesNodeRange", () => {
   it("admits a caret floor and later patches or minors in that major", () => {
